@@ -707,7 +707,7 @@ function App() {
     if (products.length > 0) {
       Promise.all(
         products.map((p) =>
-          fetch(`http://localhost:5000/api/reviews/${p._id || p.id}`)
+          fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${p._id || p.id}`)
             .then((res) => res.json())
             .then((reviews) => (Array.isArray(reviews) ? reviews.map((r) => ({ ...r, product: p })) : []))
             .catch(() => [])
@@ -724,7 +724,7 @@ function App() {
   };
 
   const fetchInboxMessages = () => {
-    fetch('http://localhost:5000/api/messages')
+    fetch('https://capstone-project-w2bm.onrender.com/api/messages')
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -740,7 +740,7 @@ function App() {
   };
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/products')
+    fetch('https://capstone-project-w2bm.onrender.com/api/products')
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) setProducts(data);
@@ -749,7 +749,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/branches')
+    fetch('https://capstone-project-w2bm.onrender.com/api/branches')
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -772,7 +772,7 @@ function App() {
   useEffect(() => {
     if (selectedProduct) {
       const prodId = selectedProduct._id || selectedProduct.id;
-      fetch(`http://localhost:5000/api/reviews/${prodId}`)
+      fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${prodId}`)
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data)) setProductReviews(data);
@@ -849,7 +849,7 @@ function App() {
       return;
     }
     setEmail(contactForm.email);
-    fetch('http://localhost:5000/api/messages', {
+    fetch('https://capstone-project-w2bm.onrender.com/api/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(contactForm),
@@ -869,7 +869,7 @@ function App() {
     const messageText = inboxReplyInputs[msgId];
     if (!messageText) return alert('Please write a message first!');
     const sender = userRole === 'admin' ? 'admin' : 'customer';
-    fetch(`http://localhost:5000/api/messages/${msgId}/reply`, {
+    fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msgId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sender, message: messageText }),
@@ -887,7 +887,7 @@ function App() {
 
   const handleDeleteInboxMessage = (msgId) => {
     if (!window.confirm('Are you sure you want to delete this message?')) return;
-    fetch(`http://localhost:5000/api/messages/${msgId}`, { method: 'DELETE' })
+    fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msgId}`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -900,7 +900,7 @@ function App() {
 
   const handleClearAllMessages = () => {
     if (!window.confirm('Are you sure you want to clear all inbox messages?')) return;
-    fetch('http://localhost:5000/api/messages/clear/all', { method: 'DELETE' })
+    fetch('https://capstone-project-w2bm.onrender.com/api/messages/clear/all', { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -914,7 +914,7 @@ function App() {
 
   const handleDeleteReview = (reviewId) => {
     if (!window.confirm('Are you sure you want to delete this notification/review?')) return;
-    fetch(`http://localhost:5000/api/reviews/${reviewId}`, { method: 'DELETE' })
+    fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${reviewId}`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -928,7 +928,7 @@ function App() {
 
   const handleClearAllNotifications = () => {
     if (!window.confirm('Are you sure you want to clear all notifications?')) return;
-    fetch('http://localhost:5000/api/reviews/clear/all', { method: 'DELETE' })
+    fetch('https://capstone-project-w2bm.onrender.com/api/reviews/clear/all', { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -959,7 +959,7 @@ function App() {
 
   const handleAddBranch = (e) => {
     e.preventDefault();
-    fetch('http://localhost:5000/api/branches', {
+    fetch('https://capstone-project-w2bm.onrender.com/api/branches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newBranch),
@@ -987,7 +987,7 @@ function App() {
       rating: Number(newReview.rating),
       comment: newReview.comment,
     };
-    fetch('http://localhost:5000/api/reviews', {
+    fetch('https://capstone-project-w2bm.onrender.com/api/reviews', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reviewData),
@@ -1009,7 +1009,7 @@ function App() {
     const message = replyInputs[reviewId];
     if (!message) return alert('Please write a message first!');
     const sender = userRole === 'admin' ? 'admin' : 'customer';
-    fetch(`http://localhost:5000/api/reviews/${reviewId}/reply`, {
+    fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${reviewId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sender, message }),
@@ -1031,7 +1031,7 @@ function App() {
     e.preventDefault();
     if (!selectedProduct) return;
     const updatedData = { title: editTitle, price: Number(editPrice), description: editDescription };
-    fetch(`http://localhost:5000/api/products/${selectedProduct._id}`, {
+    fetch(`https://capstone-project-w2bm.onrender.com/api/products/${selectedProduct._id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updatedData),
@@ -1057,7 +1057,7 @@ function App() {
     const orderedItemsSnapshot = [...cart];
 
     const fraudCall = aiFeatureToggles
-      ? fetch('http://localhost:5000/api/ai/fraud-check', {
+      ? fetch('https://capstone-project-w2bm.onrender.com/api/ai/fraud-check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ orderAmount: finalTotal, customerEmail: email, paymentMethod }),
@@ -1067,7 +1067,7 @@ function App() {
     fraudCall
       .then((fraudData) => {
         setFraudStatus(fraudData);
-        return fetch('http://localhost:5000/api/ai/optimize-route', {
+        return fetch('https://capstone-project-w2bm.onrender.com/api/ai/optimize-route', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ customerLocation: deliveryAddress || 'Keraniganj, Dhaka', branches }),
@@ -1723,7 +1723,7 @@ function App() {
                       onClick={() => {
                         const replyText = inboxReplyInputs[msg._id];
                         if (!replyText) return alert('Please write a message first!');
-                        fetch(`http://localhost:5000/api/messages/${msg._id}/reply`, {
+                        fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msg._id}/reply`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ sender: 'customer', message: replyText }),
