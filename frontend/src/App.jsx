@@ -1,10 +1,63 @@
 import React, { useState, useEffect } from 'react';
 
+const API_BASE = 'https://capstone-project-w2bm.onrender.com';
+
+const BRANCH_NAMES = [
+  'Gazipur Main Branch',
+  'Uttara Hub',
+  'Gulshan Express',
+  'Daffodil Smart Outlet',
+];
+
+const DEFAULT_BRANCHES = [
+  { _id: 'Gazipur Main Branch', name: 'Gazipur Main Branch', location: 'Gazipur' },
+  { _id: 'Uttara Hub', name: 'Uttara Hub', location: 'Uttara, Dhaka' },
+  { _id: 'Gulshan Express', name: 'Gulshan Express', location: 'Gulshan, Dhaka' },
+  { _id: 'Daffodil Smart Outlet', name: 'Daffodil Smart Outlet', location: 'Daffodil Smart City' },
+];
+
+const getBranchKey = (branch) => {
+  if (!branch) return 'Gazipur Main Branch';
+  if (typeof branch === 'string') return branch;
+  return branch.name || branch._id || 'Gazipur Main Branch';
+};
+
+const getBranchStock = (product, branchName) => {
+  if (!product) return 0;
+  const targetBranch = getBranchKey(branchName);
+  if (product.stockByBranch && typeof product.stockByBranch === 'object') {
+    const val = product.stockByBranch[targetBranch];
+    if (typeof val === 'number') return val;
+  }
+  const prodBranchName =
+    typeof product.branch === 'string'
+      ? product.branch
+      : product.branch?.name || '';
+  if (prodBranchName && prodBranchName !== targetBranch) {
+    return 0;
+  }
+  if (typeof product.stock === 'number') {
+    return product.stock;
+  }
+  return 10;
+};
+
+const getOtherAvailableBranches = (product, currentBranch) => {
+  const currentKey = getBranchKey(currentBranch);
+  return BRANCH_NAMES.filter((b) => b !== currentKey)
+    .map((b) => ({ branch: b, stock: getBranchStock(product, b) }))
+    .filter((entry) => entry.stock > 0);
+};
+
 // 1. AI Smart Product Recommendation Component
-const AIRecommendations = ({ cart, products, onAddToCart }) => {
+const AIRecommendations = ({ cart, products, selectedBranch, onAddToCart }) => {
   if (cart.length === 0) return null;
   const suggested = products
-    .filter((p) => !cart.some((item) => (item._id || item.id) === (p._id || p.id)))
+    .filter(
+      (p) =>
+        !cart.some((item) => (item._id || item.id) === (p._id || p.id)) &&
+        getBranchStock(p, selectedBranch) > 0
+    )
     .slice(0, 2);
   if (suggested.length === 0) return null;
 
@@ -18,8 +71,17 @@ const AIRecommendations = ({ cart, products, onAddToCart }) => {
         border: '1px solid rgba(56, 189, 248, 0.35)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-        <h4 style={{ color: '#38bdf8', margin: 0, fontSize: '14px' }}>AI Smart Recommendations</h4>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '6px',
+        }}
+      >
+        <h4 style={{ color: '#38bdf8', margin: 0, fontSize: '14px' }}>
+          AI Smart Recommendations
+        </h4>
         <span style={{ fontSize: '11px', color: '#94a3b8' }}>Picked for you</span>
       </div>
       <p style={{ color: '#94a3b8', fontSize: '12px', margin: '0 0 12px 0' }}>
@@ -44,9 +106,16 @@ const AIRecommendations = ({ cart, products, onAddToCart }) => {
             <img
               src={prod.image_url}
               alt={prod.title}
-              style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px' }}
+              style={{
+                width: '48px',
+                height: '48px',
+                objectFit: 'cover',
+                borderRadius: '6px',
+              }}
             />
-            <div style={{ color: '#f8fafc', fontSize: '12px', fontWeight: 600 }}>{prod.title}</div>
+            <div style={{ color: '#f8fafc', fontSize: '12px', fontWeight: 600 }}>
+              {prod.title}
+            </div>
             <button
               type="button"
               onClick={() => onAddToCart(prod)}
@@ -71,7 +140,13 @@ const AIRecommendations = ({ cart, products, onAddToCart }) => {
 };
 
 // 2. AI Universal Smart Search Bar
-const AIUniversalSearchBox = ({ products, onAddToCart, onViewDetails, onSearchQueryChange }) => {
+const AIUniversalSearchBox = ({
+  products,
+  selectedBranch,
+  onAddToCart,
+  onViewDetails,
+  onSearchQueryChange,
+}) => {
   const [inputVal, setInputVal] = useState('');
   const [searchResultMsg, setSearchResultMsg] = useState('');
   const [matchedItem, setMatchedItem] = useState(null);
@@ -128,20 +203,36 @@ const AIUniversalSearchBox = ({ products, onAddToCart, onViewDetails, onSearchQu
       lowerQ.includes('fresh') ||
       lowerQ.includes('give')
     ) {
-      const foundProd = products.find((p) => lowerQ.includes(p.title.toLowerCase()));
+      const foundProd = products.find((p) =>
+        lowerQ.includes(p.title.toLowerCase())
+      );
       if (foundProd) {
-        onAddToCart(foundProd);
-        setSearchResultMsg(`AI Natural Language Assistant: Added "${foundProd.title}" to your cart.`);
+        if (getBranchStock(foundProd, selectedBranch) > 0) {
+          onAddToCart(foundProd);
+          setSearchResultMsg(
+            `AI Natural Language Assistant: Added "${foundProd.title}" to your cart.`
+          );
+        } else {
+          const alt = getOtherAvailableBranches(foundProd, selectedBranch);
+          setSearchResultMsg(
+            `"${foundProd.title}" is out of stock in ${selectedBranch}${
+              alt.length ? ` (Available in ${alt.map((a) => a.branch).join(', ')})` : ''
+            }.`
+          );
+        }
       } else {
-        setSearchResultMsg(`AI Assistant: Couldn't match a specific product for "${query}".`);
+        setSearchResultMsg(
+          `AI Assistant: Couldn't match a specific product for "${query}".`
+        );
       }
       return;
     }
 
     const searchMatches = products.filter(
       (p) =>
-        p.title.toLowerCase().includes(lowerQ) ||
-        (p.description && p.description.toLowerCase().includes(lowerQ))
+        getBranchStock(p, selectedBranch) > 0 &&
+        (p.title.toLowerCase().includes(lowerQ) ||
+          (p.description && p.description.toLowerCase().includes(lowerQ)))
     );
     if (searchMatches.length > 0) {
       setSearchResultMsg(`Found ${searchMatches.length} matching product(s):`);
@@ -236,7 +327,15 @@ const AIUniversalSearchBox = ({ products, onAddToCart, onViewDetails, onSearchQu
       )}
 
       {searchResultMsg && (
-        <p style={{ color: '#38bdf8', fontSize: '13px', marginTop: '12px', marginBottom: 0, fontWeight: 600 }}>
+        <p
+          style={{
+            color: '#38bdf8',
+            fontSize: '13px',
+            marginTop: '12px',
+            marginBottom: 0,
+            fontWeight: 600,
+          }}
+        >
           {searchResultMsg}
         </p>
       )}
@@ -259,11 +358,25 @@ const AIUniversalSearchBox = ({ products, onAddToCart, onViewDetails, onSearchQu
             <img
               src={matchedItem.image_url}
               alt={matchedItem.title}
-              style={{ width: '46px', height: '46px', objectFit: 'cover', borderRadius: '8px' }}
+              style={{
+                width: '46px',
+                height: '46px',
+                objectFit: 'cover',
+                borderRadius: '8px',
+              }}
             />
             <div>
-              <h5 style={{ color: '#f8fafc', margin: '0 0 3px 0', fontSize: '14px' }}>{matchedItem.title}</h5>
-              <span style={{ color: '#10b981', fontSize: '13px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+              <h5 style={{ color: '#f8fafc', margin: '0 0 3px 0', fontSize: '14px' }}>
+                {matchedItem.title}
+              </h5>
+              <span
+                style={{
+                  color: '#10b981',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
                 ৳{matchedItem.price}
               </span>
             </div>
@@ -313,10 +426,30 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
   const [showOrderDetails, setShowOrderDetails] = useState(false);
 
   const steps = [
-    { key: 'confirmed', label: 'Confirmed', time: latestOrder ? 'Just now' : '24 Nov, 10:30 AM', done: true },
-    { key: 'packed', label: 'Packed', time: latestOrder ? 'Processing' : '24 Nov, 02:15 PM', done: true },
-    { key: 'on_the_way', label: 'On the way', time: latestOrder ? 'Dispatched' : '25 Nov, 09:40 AM', done: Boolean(latestOrder) },
-    { key: 'delivered', label: 'Delivered', time: latestOrder ? 'Estimated soon' : '25 Nov, 04:20 PM', done: false },
+    {
+      key: 'confirmed',
+      label: 'Confirmed',
+      time: latestOrder ? 'Just now' : '24 Nov, 10:30 AM',
+      done: true,
+    },
+    {
+      key: 'packed',
+      label: 'Packed',
+      time: latestOrder ? 'Processing' : '24 Nov, 02:15 PM',
+      done: true,
+    },
+    {
+      key: 'on_the_way',
+      label: 'On the way',
+      time: latestOrder ? 'Dispatched' : '25 Nov, 09:40 AM',
+      done: Boolean(latestOrder),
+    },
+    {
+      key: 'delivered',
+      label: 'Delivered',
+      time: latestOrder ? 'Estimated soon' : '25 Nov, 04:20 PM',
+      done: false,
+    },
   ];
 
   return (
@@ -365,7 +498,13 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
       </div>
 
       {/* 4 Progress Steps */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '12px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+          gap: '12px',
+        }}
+      >
         {steps.map((step) => (
           <div
             key={step.key}
@@ -388,9 +527,18 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
                   display: 'inline-block',
                 }}
               />
-              <strong style={{ color: step.done ? '#f8fafc' : '#94a3b8', fontSize: '13px' }}>{step.label}</strong>
+              <strong
+                style={{
+                  color: step.done ? '#f8fafc' : '#94a3b8',
+                  fontSize: '13px',
+                }}
+              >
+                {step.label}
+              </strong>
             </div>
-            <div style={{ color: '#94a3b8', fontSize: '11px', paddingLeft: '18px' }}>{step.time}</div>
+            <div style={{ color: '#94a3b8', fontSize: '11px', paddingLeft: '18px' }}>
+              {step.time}
+            </div>
           </div>
         ))}
       </div>
@@ -428,7 +576,7 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
             cursor: 'pointer',
           }}
         >
-          {showOrderDetails ? 'Hide order details ▲' : 'View order details →'}
+          {showOrderDetails ? 'Hide order details ↑' : 'View order details ↓'}
         </button>
       </div>
 
@@ -445,7 +593,15 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
             color: '#cbd5e1',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              marginBottom: '10px',
+            }}
+          >
             <div>
               <strong style={{ color: '#f8fafc' }}>Recipient:</strong> {fullName} ({phone})
             </div>
@@ -460,24 +616,53 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
             <strong style={{ color: '#f8fafc' }}>Shipping Address:</strong> {deliveryAddress}
           </div>
           {latestOrder && latestOrder.items && latestOrder.items.length > 0 ? (
-            <div style={{ borderTop: '1px solid rgba(148, 163, 184, 0.14)', paddingTop: '8px' }}>
-              <strong style={{ color: '#f8fafc', display: 'block', marginBottom: '4px' }}>Items Ordered:</strong>
+            <div
+              style={{
+                borderTop: '1px solid rgba(148, 163, 184, 0.14)',
+                paddingTop: '8px',
+              }}
+            >
+              <strong style={{ color: '#f8fafc', display: 'block', marginBottom: '4px' }}>
+                Items Ordered:
+              </strong>
               {latestOrder.items.map((item, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', padding: '2px 0' }}>
+                <div
+                  key={i}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '12px',
+                    padding: '2px 0',
+                  }}
+                >
                   <span>
                     {item.title} × {item.quantity}
                   </span>
-                  <span style={{ color: '#10b981', fontWeight: 600 }}>৳{item.price * item.quantity}</span>
+                  <span style={{ color: '#10b981', fontWeight: 600 }}>
+                    ৳{item.price * item.quantity}
+                  </span>
                 </div>
               ))}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 700, color: '#f8fafc', marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed rgba(148, 163, 184, 0.2)' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  color: '#f8fafc',
+                  marginTop: '6px',
+                  paddingTop: '6px',
+                  borderTop: '1px dashed rgba(148, 163, 184, 0.2)',
+                }}
+              >
                 <span>Total Paid (incl. ৳50 delivery)</span>
                 <span style={{ color: '#10b981' }}>৳{latestOrder.amount}</span>
               </div>
             </div>
           ) : (
             <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-              Sample active shipment tracked via AI Smart Cart Logistics. Place a new order to view itemized receipt here.
+              Sample active shipment tracked via AI Smart Cart Logistics. Place a new order to view
+              itemized receipt here.
             </div>
           )}
         </div>
@@ -488,10 +673,18 @@ const OrderTrackingCard = ({ latestOrder, deliveryAddress, fullName, phone }) =>
 
 const getRealLifeAIInsight = (productTitle, price) => {
   const titleLower = productTitle ? productTitle.toLowerCase() : '';
-  if (titleLower.includes('mango') || titleLower.includes('fruit') || titleLower.includes('apple')) {
+  if (
+    titleLower.includes('mango') ||
+    titleLower.includes('fruit') ||
+    titleLower.includes('apple')
+  ) {
     return 'Seasonal Demand Alert: Fresh fruit prices often shift by 8–10% ahead of peak weekend demand.';
   }
-  if (titleLower.includes('drink') || titleLower.includes('milk') || titleLower.includes('water')) {
+  if (
+    titleLower.includes('drink') ||
+    titleLower.includes('milk') ||
+    titleLower.includes('water')
+  ) {
     return 'Stable Supply Trend: Local branch stock is healthy, keeping prices steady over the coming days.';
   }
   if (price > 200) {
@@ -514,7 +707,9 @@ const AISmartCoupon = ({ totalAmount, onApplyDiscount }) => {
         border: '1px solid rgba(16, 185, 129, 0.35)',
       }}
     >
-      <h5 style={{ color: '#34d399', margin: '0 0 4px 0', fontSize: '13px' }}>AI Coupon Unlocked</h5>
+      <h5 style={{ color: '#34d399', margin: '0 0 4px 0', fontSize: '13px' }}>
+        AI Coupon Unlocked
+      </h5>
       <p style={{ fontSize: '12px', color: '#cbd5e1', margin: '0 0 8px 0' }}>
         Apply <b style={{ color: '#f8fafc' }}>AI-SMART-10</b> for 10% off your cart.
       </p>
@@ -539,7 +734,9 @@ const AISmartCoupon = ({ totalAmount, onApplyDiscount }) => {
           Apply 10% Off
         </button>
       ) : (
-        <span style={{ color: '#34d399', fontSize: '12px', fontWeight: 700 }}>Coupon Applied (10% Off)</span>
+        <span style={{ color: '#34d399', fontSize: '12px', fontWeight: 700 }}>
+          Coupon Applied (10% Off)
+        </span>
       )}
     </div>
   );
@@ -567,7 +764,9 @@ const AISentimentWidget = ({ allReviews }) => {
         marginBottom: '20px',
       }}
     >
-      <h4 style={{ color: '#38bdf8', margin: '0 0 8px 0' }}>AI Customer Sentiment Analytics</h4>
+      <h4 style={{ color: '#38bdf8', margin: '0 0 8px 0' }}>
+        AI Customer Sentiment Analytics
+      </h4>
       <p style={{ color: '#cbd5e1', fontSize: '14px', margin: '4px 0' }}>
         Satisfaction Rate: <strong style={{ color: '#10b981' }}>{satisfactionRate}%</strong>
       </p>
@@ -600,7 +799,9 @@ function App() {
   const [editPrice, setEditPrice] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
-  const [profilePic, setProfilePic] = useState('https://cdn-icons-png.flaticon.com/512/3135/3135715.png');
+  const [profilePic, setProfilePic] = useState(
+    'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'
+  );
   const [newPicUrl, setNewPicUrl] = useState('');
   const [contactMessages, setContactMessages] = useState([]);
   const [contactForm, setContactForm] = useState({ name: '', email: '', message: '' });
@@ -612,7 +813,12 @@ function App() {
     'Welcome to AI Smart Cart System! We are a modern e-commerce platform dedicated to providing a smooth shopping experience with AI-assisted discovery and branch fulfillment.'
   );
   const [isEditingAbout, setIsEditingAbout] = useState(false);
-  const [newProduct, setNewProduct] = useState({ title: '', price: '', image_url: '', description: '' });
+  const [newProduct, setNewProduct] = useState({
+    title: '',
+    price: '',
+    image_url: '',
+    description: '',
+  });
 
   const [showCheckout, setShowCheckout] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('bkash');
@@ -626,12 +832,17 @@ function App() {
   const [fraudStatus, setFraudStatus] = useState(null);
   const [logisticsInfo, setLogisticsInfo] = useState(null);
 
-  const [agentNumber, setAgentNumber] = useState(localStorage.getItem('adminAgentNumber') || '01884644602');
+  const [agentNumber, setAgentNumber] = useState(
+    localStorage.getItem('adminAgentNumber') || '01884644602'
+  );
   const [isEditingAgent, setIsEditingAgent] = useState(false);
   const [tempAgent, setTempAgent] = useState(agentNumber);
 
-  const [branches, setBranches] = useState([]);
-  const [selectedBranch, setSelectedBranch] = useState(localStorage.getItem('selectedBranch') || '');
+  const [branches, setBranches] = useState(DEFAULT_BRANCHES);
+  const [selectedBranch, setSelectedBranch] = useState(() => {
+    const saved = localStorage.getItem('selectedBranch');
+    return BRANCH_NAMES.includes(saved) ? saved : 'Gazipur Main Branch';
+  });
   const [newBranch, setNewBranch] = useState({ name: '', location: '' });
 
   // Settings States
@@ -649,7 +860,9 @@ function App() {
   const [codToggle, setCodToggle] = useState(true);
   const [savedWalletsCards, setSavedWalletsCards] = useState(true);
   const [aiFeatureToggles, setAiFeatureToggles] = useState(true);
-  const [smartDiscountRules, setSmartDiscountRules] = useState('10% off on orders above 200 BDT');
+  const [smartDiscountRules, setSmartDiscountRules] = useState(
+    '10% off on orders above 200 BDT'
+  );
   const [twoFactorAuth, setTwoFactorAuth] = useState(false);
   const [gdprRequest, setGdprRequest] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
@@ -707,9 +920,11 @@ function App() {
     if (products.length > 0) {
       Promise.all(
         products.map((p) =>
-          fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${p._id || p.id}`)
+          fetch(`${API_BASE}/api/reviews/${p._id || p.id}`)
             .then((res) => res.json())
-            .then((reviews) => (Array.isArray(reviews) ? reviews.map((r) => ({ ...r, product: p })) : []))
+            .then((reviews) =>
+              Array.isArray(reviews) ? reviews.map((r) => ({ ...r, product: p })) : []
+            )
             .catch(() => [])
         )
       ).then((results) => {
@@ -724,14 +939,18 @@ function App() {
   };
 
   const fetchInboxMessages = () => {
-    fetch('https://capstone-project-w2bm.onrender.com/api/messages')
+    fetch(`${API_BASE}/api/messages`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
           setContactMessages(data);
           if (email) {
-            const myMsgs = data.filter((m) => m.email.toLowerCase() === email.toLowerCase());
-            const hasAdminReply = myMsgs.some((m) => m.replies && m.replies.some((r) => r.sender === 'admin'));
+            const myMsgs = data.filter(
+              (m) => m.email.toLowerCase() === email.toLowerCase()
+            );
+            const hasAdminReply = myMsgs.some(
+              (m) => m.replies && m.replies.some((r) => r.sender === 'admin')
+            );
             if (hasAdminReply) setCustomerUnreadReplies(true);
           }
         }
@@ -740,27 +959,49 @@ function App() {
   };
 
   useEffect(() => {
-    fetch('https://capstone-project-w2bm.onrender.com/api/products')
+    fetch(`${API_BASE}/api/products`)
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) setProducts(data);
+        if (Array.isArray(data)) {
+          const normalized = data.map((p, idx) => {
+            const stockByBranch =
+              p.stockByBranch && typeof p.stockByBranch === 'object'
+                ? p.stockByBranch
+                : {
+                    'Gazipur Main Branch': idx < 36 ? 12 : 0,
+                    'Uttara Hub': idx < 35 ? 10 : 0,
+                    'Gulshan Express': idx < 35 ? 8 : 0,
+                    'Daffodil Smart Outlet': idx < 33 ? 14 : 0,
+                  };
+            return {
+              ...p,
+              stockByBranch,
+            };
+          });
+          setProducts(normalized);
+        }
       })
       .catch((err) => console.log('Error fetching products:', err));
   }, []);
 
   useEffect(() => {
-    fetch('https://capstone-project-w2bm.onrender.com/api/branches')
+    fetch(`${API_BASE}/api/branches`)
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) {
-          setBranches(data);
-          if (data.length > 0 && !selectedBranch) {
-            setSelectedBranch(data[0]._id);
-            localStorage.setItem('selectedBranch', data[0]._id);
+        if (Array.isArray(data) && data.length > 0) {
+          const hasStandardBranches = data.some((b) =>
+            BRANCH_NAMES.includes(b.name)
+          );
+          if (hasStandardBranches) {
+            setBranches(data);
+          } else {
+            setBranches([...DEFAULT_BRANCHES, ...data]);
           }
+        } else {
+          setBranches(DEFAULT_BRANCHES);
         }
       })
-      .catch((err) => console.error('Error fetching branches:', err));
+      .catch(() => setBranches(DEFAULT_BRANCHES));
   }, []);
 
   useEffect(() => {
@@ -772,7 +1013,7 @@ function App() {
   useEffect(() => {
     if (selectedProduct) {
       const prodId = selectedProduct._id || selectedProduct.id;
-      fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${prodId}`)
+      fetch(`${API_BASE}/api/reviews/${prodId}`)
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data)) setProductReviews(data);
@@ -786,7 +1027,8 @@ function App() {
   }, [products, userRole]);
 
   const isValidEmail = (emailStr) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailStr);
-  const isStrongPassword = (passStr) => /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{6,}$/.test(passStr);
+  const isStrongPassword = (passStr) =>
+    /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{6,}$/.test(passStr);
 
   const handleAuthSubmit = (e) => {
     e.preventDefault();
@@ -816,12 +1058,21 @@ function App() {
   };
 
   const addToCart = (product) => {
+    const stockInBranch = getBranchStock(product, selectedBranch);
+    if (stockInBranch <= 0) {
+      return alert(`"${product.title}" is out of stock in ${selectedBranch}.`);
+    }
     const prodId = product._id || product.id;
     const existingItem = cart.find((item) => (item._id || item.id) === prodId);
     if (existingItem) {
+      if (existingItem.quantity >= stockInBranch) {
+        return alert(`Only ${stockInBranch} unit(s) available in ${selectedBranch}.`);
+      }
       setCart(
         cart.map((item) =>
-          (item._id || item.id) === prodId ? { ...item, quantity: item.quantity + 1 } : item
+          (item._id || item.id) === prodId
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
         )
       );
     } else {
@@ -829,14 +1080,16 @@ function App() {
     }
   };
 
-  const removeFromCart = (id) => setCart(cart.filter((item) => (item._id || item.id) !== id));
+  const removeFromCart = (id) =>
+    setCart(cart.filter((item) => (item._id || item.id) !== id));
 
   const toggleCompare = (product) => {
     const prodId = product._id || product.id;
     if (compareList.find((item) => (item._id || item.id) === prodId)) {
       setCompareList(compareList.filter((item) => (item._id || item.id) !== prodId));
     } else {
-      if (compareList.length >= 2) return alert('Maximum 2 products can be compared!');
+      if (compareList.length >= 2)
+        return alert('Maximum 2 products can be compared!');
       setCompareList([...compareList, product]);
     }
   };
@@ -849,7 +1102,7 @@ function App() {
       return;
     }
     setEmail(contactForm.email);
-    fetch('https://capstone-project-w2bm.onrender.com/api/messages', {
+    fetch(`${API_BASE}/api/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(contactForm),
@@ -869,7 +1122,7 @@ function App() {
     const messageText = inboxReplyInputs[msgId];
     if (!messageText) return alert('Please write a message first!');
     const sender = userRole === 'admin' ? 'admin' : 'customer';
-    fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msgId}/reply`, {
+    fetch(`${API_BASE}/api/messages/${msgId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sender, message: messageText }),
@@ -887,7 +1140,7 @@ function App() {
 
   const handleDeleteInboxMessage = (msgId) => {
     if (!window.confirm('Are you sure you want to delete this message?')) return;
-    fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msgId}`, { method: 'DELETE' })
+    fetch(`${API_BASE}/api/messages/${msgId}`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -900,7 +1153,7 @@ function App() {
 
   const handleClearAllMessages = () => {
     if (!window.confirm('Are you sure you want to clear all inbox messages?')) return;
-    fetch('https://capstone-project-w2bm.onrender.com/api/messages/clear/all', { method: 'DELETE' })
+    fetch(`${API_BASE}/api/messages/clear/all`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -913,13 +1166,15 @@ function App() {
   };
 
   const handleDeleteReview = (reviewId) => {
-    if (!window.confirm('Are you sure you want to delete this notification/review?')) return;
-    fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${reviewId}`, { method: 'DELETE' })
+    if (!window.confirm('Are you sure you want to delete this notification/review?'))
+      return;
+    fetch(`${API_BASE}/api/reviews/${reviewId}`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
           fetchAllReviewsData();
-          if (selectedProduct) setProductReviews(productReviews.filter((r) => r._id !== reviewId));
+          if (selectedProduct)
+            setProductReviews(productReviews.filter((r) => r._id !== reviewId));
           alert('Notification/Review removed successfully!');
         }
       })
@@ -928,7 +1183,7 @@ function App() {
 
   const handleClearAllNotifications = () => {
     if (!window.confirm('Are you sure you want to clear all notifications?')) return;
-    fetch('https://capstone-project-w2bm.onrender.com/api/reviews/clear/all', { method: 'DELETE' })
+    fetch(`${API_BASE}/api/reviews/clear/all`, { method: 'DELETE' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -942,12 +1197,18 @@ function App() {
 
   const handleAddProduct = (e) => {
     e.preventDefault();
+    const initialStockByBranch = {};
+    for (const b of BRANCH_NAMES) {
+      initialStockByBranch[b] = b === selectedBranch ? 15 : 0;
+    }
     const productToAdd = {
       ...newProduct,
       id: Date.now(),
       _id: Date.now().toString(),
       price: Number(newProduct.price),
       branch: selectedBranch,
+      stock: 15,
+      stockByBranch: initialStockByBranch,
     };
     setProducts([...products, productToAdd]);
     setSelectedProduct(productToAdd);
@@ -959,7 +1220,7 @@ function App() {
 
   const handleAddBranch = (e) => {
     e.preventDefault();
-    fetch('https://capstone-project-w2bm.onrender.com/api/branches', {
+    fetch(`${API_BASE}/api/branches`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newBranch),
@@ -987,7 +1248,7 @@ function App() {
       rating: Number(newReview.rating),
       comment: newReview.comment,
     };
-    fetch('https://capstone-project-w2bm.onrender.com/api/reviews', {
+    fetch(`${API_BASE}/api/reviews`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reviewData),
@@ -1009,7 +1270,7 @@ function App() {
     const message = replyInputs[reviewId];
     if (!message) return alert('Please write a message first!');
     const sender = userRole === 'admin' ? 'admin' : 'customer';
-    fetch(`https://capstone-project-w2bm.onrender.com/api/reviews/${reviewId}/reply`, {
+    fetch(`${API_BASE}/api/reviews/${reviewId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sender, message }),
@@ -1017,7 +1278,9 @@ function App() {
       .then((res) => res.json())
       .then((updated) => {
         if (updated._id) {
-          setProductReviews(productReviews.map((r) => (r._id === updated._id ? updated : r)));
+          setProductReviews(
+            productReviews.map((r) => (r._id === updated._id ? updated : r))
+          );
           setReplyInputs({ ...replyInputs, [reviewId]: '' });
           setHasUnread(true);
           fetchAllReviewsData();
@@ -1030,8 +1293,12 @@ function App() {
   const handleUpdateProduct = (e) => {
     e.preventDefault();
     if (!selectedProduct) return;
-    const updatedData = { title: editTitle, price: Number(editPrice), description: editDescription };
-    fetch(`https://capstone-project-w2bm.onrender.com/api/products/${selectedProduct._id}`, {
+    const updatedData = {
+      title: editTitle,
+      price: Number(editPrice),
+      description: editDescription,
+    };
+    fetch(`${API_BASE}/api/products/${selectedProduct._id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updatedData),
@@ -1039,7 +1306,9 @@ function App() {
       .then((res) => res.json())
       .then((data) => {
         if (data.product) {
-          setProducts(products.map((p) => (p._id === data.product._id ? data.product : p)));
+          setProducts(
+            products.map((p) => (p._id === data.product._id ? data.product : p))
+          );
           setSelectedProduct(data.product);
           alert('Product updated successfully!');
         }
@@ -1057,20 +1326,30 @@ function App() {
     const orderedItemsSnapshot = [...cart];
 
     const fraudCall = aiFeatureToggles
-      ? fetch('https://capstone-project-w2bm.onrender.com/api/ai/fraud-check', {
+      ? fetch(`${API_BASE}/api/ai/fraud-check`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderAmount: finalTotal, customerEmail: email, paymentMethod }),
+          body: JSON.stringify({
+            orderAmount: finalTotal,
+            customerEmail: email,
+            paymentMethod,
+          }),
         }).then((res) => res.json())
-      : Promise.resolve({ status: 'Approved', message: 'AI Fraud Check disabled in settings.' });
+      : Promise.resolve({
+          status: 'Approved',
+          message: 'AI Fraud Check disabled in settings.',
+        });
 
     fraudCall
       .then((fraudData) => {
         setFraudStatus(fraudData);
-        return fetch('https://capstone-project-w2bm.onrender.com/api/ai/optimize-route', {
+        return fetch(`${API_BASE}/api/ai/optimize-route`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ customerLocation: deliveryAddress || 'Keraniganj, Dhaka', branches }),
+          body: JSON.stringify({
+            customerLocation: deliveryAddress || 'Keraniganj, Dhaka',
+            branches,
+          }),
         });
       })
       .then((res) => res.json())
@@ -1147,8 +1426,18 @@ function App() {
           fontFamily: "'Inter', 'Segoe UI', Arial, sans-serif",
         }}
       >
-        <div style={{ ...panelStyle, padding: '36px', width: '100%', maxWidth: '400px', textAlign: 'center' }}>
-          <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>AI Smart Cart</h2>
+        <div
+          style={{
+            ...panelStyle,
+            padding: '36px',
+            width: '100%',
+            maxWidth: '400px',
+            textAlign: 'center',
+          }}
+        >
+          <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>
+            AI Smart Cart
+          </h2>
           <p style={{ color: '#94a3b8', marginBottom: '20px', fontSize: '14px' }}>
             {isLoginMode ? 'Sign in to continue shopping' : 'Create your account'}
           </p>
@@ -1196,7 +1485,14 @@ function App() {
             />
 
             <div style={{ marginBottom: '22px', textAlign: 'left' }}>
-              <label style={{ color: '#94a3b8', fontSize: '12px', display: 'block', marginBottom: '6px' }}>
+              <label
+                style={{
+                  color: '#94a3b8',
+                  fontSize: '12px',
+                  display: 'block',
+                  marginBottom: '6px',
+                }}
+              >
                 Account Role
               </label>
               <select
@@ -1225,7 +1521,14 @@ function App() {
               {isLoginMode ? 'Log In' : 'Sign Up'}
             </button>
           </form>
-          <p style={{ color: '#94a3b8', fontSize: '13px', marginTop: '18px', marginBottom: 0 }}>
+          <p
+            style={{
+              color: '#94a3b8',
+              fontSize: '13px',
+              marginTop: '18px',
+              marginBottom: 0,
+            }}
+          >
             <span
               onClick={() => {
                 setIsLoginMode(!isLoginMode);
@@ -1246,10 +1549,13 @@ function App() {
       return (
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '860px', margin: '0 auto' }}>
           <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>
-            {userRole === 'admin' ? 'Admin Master Control Panel' : 'Account & App Settings'}
+            {userRole === 'admin'
+              ? 'Admin Master Control Panel'
+              : 'Account & App Settings'}
           </h2>
           <p style={{ color: '#94a3b8', marginBottom: '24px', fontSize: '14px' }}>
-            Manage store preferences, profile details, notifications, billing, AI toggles, and privacy.
+            Manage store preferences, profile details, notifications, billing, AI toggles,
+            and privacy.
           </p>
 
           {settingsSavedMsg && (
@@ -1269,79 +1575,267 @@ function App() {
           )}
 
           <div style={{ display: 'grid', gap: '20px' }}>
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>1. General & Platform Settings</h4>
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>
+                1. General & Platform Settings
+              </h4>
               <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Store / App Name</label>
-                <input type="text" value={appName} onChange={(e) => setAppName(e.target.value)} style={inputStyle} />
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Store / App Name
+                </label>
+                <input
+                  type="text"
+                  value={appName}
+                  onChange={(e) => setAppName(e.target.value)}
+                  style={inputStyle}
+                />
               </div>
               <div style={{ display: 'flex', gap: '14px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Currency</label>
-                  <select value={currency} onChange={(e) => setCurrency(e.target.value)} style={inputStyle}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Currency
+                  </label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    style={inputStyle}
+                  >
                     <option value="BDT (৳)">BDT (৳)</option>
                     <option value="USD ($)">USD ($)</option>
                   </select>
                 </div>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Language</label>
-                  <select value={language} onChange={(e) => setLanguage(e.target.value)} style={inputStyle}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Language
+                  </label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    style={inputStyle}
+                  >
                     <option value="English">English (GMT+6)</option>
                     <option value="Bangla">Bangla (GMT+6)</option>
                   </select>
                 </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: '10px',
+                }}
+              >
                 <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Maintenance Mode</span>
-                <input type="checkbox" checked={maintenanceMode} onChange={(e) => setMaintenanceMode(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={maintenanceMode}
+                  onChange={(e) => setMaintenanceMode(e.target.checked)}
+                />
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#10b981', margin: '0 0 12px 0' }}>2. User Account & Profile Settings</h4>
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#10b981', margin: '0 0 12px 0' }}>
+                2. User Account & Profile Settings
+              </h4>
               <div style={{ display: 'flex', gap: '14px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Full Name</label>
-                  <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} style={inputStyle} />
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    style={inputStyle}
+                  />
                 </div>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Phone Number</label>
-                  <input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} style={inputStyle} />
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Phone Number
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    style={inputStyle}
+                  />
                 </div>
               </div>
               <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Delivery Address</label>
-                <input type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} style={inputStyle} />
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Delivery Address
+                </label>
+                <input
+                  type="text"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  style={inputStyle}
+                />
               </div>
               <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>New Password</label>
-                  <input type="password" placeholder="Enter new password" value={newPass} onChange={(e) => setNewPass(e.target.value)} style={inputStyle} />
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    New Password
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="Enter new password"
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                    style={inputStyle}
+                  />
                 </div>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Profile Picture URL</label>
-                  <input type="text" value={profilePic} onChange={(e) => setProfilePic(e.target.value)} style={inputStyle} />
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Profile Picture URL
+                  </label>
+                  <input
+                    type="text"
+                    value={profilePic}
+                    onChange={(e) => setProfilePic(e.target.value)}
+                    style={inputStyle}
+                  />
                 </div>
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#f59e0b', margin: '0 0 12px 0' }}>3. Notification Preferences</h4>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#f59e0b', margin: '0 0 12px 0' }}>
+                3. Notification Preferences
+              </h4>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '10px',
+                }}
+              >
                 <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Email / SMS Alerts</span>
-                <input type="checkbox" checked={emailSmsAlerts} onChange={(e) => setEmailSmsAlerts(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={emailSmsAlerts}
+                  onChange={(e) => setEmailSmsAlerts(e.target.checked)}
+                />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
                 <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Push Notifications</span>
-                <input type="checkbox" checked={pushNotif} onChange={(e) => setPushNotif(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={pushNotif}
+                  onChange={(e) => setPushNotif(e.target.checked)}
+                />
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>4. Payment & Billing Settings</h4>
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>
+                4. Payment & Billing Settings
+              </h4>
               <div style={{ display: 'flex', gap: '14px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Default Payment Method</label>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Default Payment Method
+                  </label>
                   <select
                     value={defaultPaymentMethod}
                     onChange={(e) => {
@@ -1358,39 +1852,133 @@ function App() {
                   </select>
                 </div>
                 {userRole === 'admin' && (
-                  <div style={{ flex: 1, minWidth: '200px', display: 'flex', alignItems: 'center', paddingTop: '18px' }}>
-                    <label style={{ color: '#cbd5e1', fontSize: '14px', marginRight: '10px' }}>Enable COD Option:</label>
-                    <input type="checkbox" checked={codToggle} onChange={(e) => setCodToggle(e.target.checked)} />
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: '200px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      paddingTop: '18px',
+                    }}
+                  >
+                    <label style={{ color: '#cbd5e1', fontSize: '14px', marginRight: '10px' }}>
+                      Enable COD Option:
+                    </label>
+                    <input
+                      type="checkbox"
+                      checked={codToggle}
+                      onChange={(e) => setCodToggle(e.target.checked)}
+                    />
                   </div>
                 )}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
                 <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Saved Cards / Wallets</span>
-                <input type="checkbox" checked={savedWalletsCards} onChange={(e) => setSavedWalletsCards(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={savedWalletsCards}
+                  onChange={(e) => setSavedWalletsCards(e.target.checked)}
+                />
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>5. AI & Automation Preferences</h4>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>AI Smart Recommendations & Fraud Check</span>
-                <input type="checkbox" checked={aiFeatureToggles} onChange={(e) => setAiFeatureToggles(e.target.checked)} />
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#38bdf8', margin: '0 0 12px 0' }}>
+                5. AI & Automation Preferences
+              </h4>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '10px',
+                }}
+              >
+                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>
+                  AI Smart Recommendations & Fraud Check
+                </span>
+                <input
+                  type="checkbox"
+                  checked={aiFeatureToggles}
+                  onChange={(e) => setAiFeatureToggles(e.target.checked)}
+                />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Smart Discount Rules</label>
-                <input type="text" value={smartDiscountRules} onChange={(e) => setSmartDiscountRules(e.target.value)} style={inputStyle} />
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Smart Discount Rules
+                </label>
+                <input
+                  type="text"
+                  value={smartDiscountRules}
+                  onChange={(e) => setSmartDiscountRules(e.target.value)}
+                  style={inputStyle}
+                />
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#0f172a', padding: '20px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.16)' }}>
-              <h4 style={{ color: '#f87171', margin: '0 0 12px 0' }}>6. Privacy & Security Settings</h4>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Two-Factor Authentication (2FA)</span>
-                <input type="checkbox" checked={twoFactorAuth} onChange={(e) => setTwoFactorAuth(e.target.checked)} />
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                padding: '20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+              }}
+            >
+              <h4 style={{ color: '#f87171', margin: '0 0 12px 0' }}>
+                6. Privacy & Security Settings
+              </h4>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '10px',
+                }}
+              >
+                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>
+                  Two-Factor Authentication (2FA)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={twoFactorAuth}
+                  onChange={(e) => setTwoFactorAuth(e.target.checked)}
+                />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>Data Privacy / GDPR Request</span>
-                <input type="checkbox" checked={gdprRequest} onChange={(e) => setGdprRequest(e.target.checked)} />
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span style={{ color: '#cbd5e1', fontSize: '14px' }}>
+                  Data Privacy / GDPR Request
+                </span>
+                <input
+                  type="checkbox"
+                  checked={gdprRequest}
+                  onChange={(e) => setGdprRequest(e.target.checked)}
+                />
               </div>
             </div>
 
@@ -1424,8 +2012,17 @@ function App() {
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '820px', margin: '0 auto' }}>
           <AISentimentWidget allReviews={allReviews} />
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-            <h2 style={{ color: '#38bdf8', margin: 0, fontSize: '24px' }}>Notifications Center</h2>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '18px',
+            }}
+          >
+            <h2 style={{ color: '#38bdf8', margin: 0, fontSize: '24px' }}>
+              Notifications Center
+            </h2>
             {userRole === 'admin' && allReviews.length > 0 && (
               <button
                 type="button"
@@ -1466,7 +2063,14 @@ function App() {
                   }}
                 >
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '6px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '10px',
+                        alignItems: 'center',
+                        marginBottom: '6px',
+                      }}
+                    >
                       <span
                         style={{
                           backgroundColor: '#38bdf8',
@@ -1573,7 +2177,15 @@ function App() {
               style={{ ...inputStyle, marginTop: '14px', lineHeight: 1.6 }}
             />
           ) : (
-            <p style={{ color: '#cbd5e1', lineHeight: 1.75, fontSize: '15px', marginTop: '16px', whiteSpace: 'pre-wrap' }}>
+            <p
+              style={{
+                color: '#cbd5e1',
+                lineHeight: 1.75,
+                fontSize: '15px',
+                marginTop: '16px',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
               {aboutText}
             </p>
           )}
@@ -1582,12 +2194,23 @@ function App() {
     }
 
     if (currentView === 'contact') {
-      const myMessages = contactMessages.filter((m) => m.email.toLowerCase() === email.toLowerCase());
+      const myMessages = contactMessages.filter(
+        (m) => m.email.toLowerCase() === email.toLowerCase()
+      );
 
       return (
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '720px', margin: '0 auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 style={{ color: '#38bdf8', margin: 0, fontSize: '24px' }}>Contact Us & Support</h2>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '16px',
+            }}
+          >
+            <h2 style={{ color: '#38bdf8', margin: 0, fontSize: '24px' }}>
+              Contact Us & Support
+            </h2>
             {customerUnreadReplies && (
               <span
                 style={{
@@ -1621,7 +2244,11 @@ function App() {
 
           <form
             onSubmit={handleContactSubmit}
-            style={{ marginBottom: '28px', borderBottom: '1px solid rgba(148, 163, 184, 0.16)', paddingBottom: '24px' }}
+            style={{
+              marginBottom: '28px',
+              borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+              paddingBottom: '24px',
+            }}
           >
             <h4 style={{ color: '#f8fafc', marginTop: 0 }}>Send a Message to Admin</h4>
             <input
@@ -1669,7 +2296,9 @@ function App() {
           </form>
 
           <div>
-            <h3 style={{ color: '#38bdf8', marginBottom: '14px', fontSize: '18px' }}>Your Message History</h3>
+            <h3 style={{ color: '#38bdf8', marginBottom: '14px', fontSize: '18px' }}>
+              Your Message History
+            </h3>
             {myMessages.length === 0 ? (
               <p style={{ color: '#94a3b8', fontSize: '13px' }}>
                 No messages found for {email || 'your email'}.
@@ -1686,7 +2315,13 @@ function App() {
                     marginBottom: '16px',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: '10px',
+                    }}
+                  >
                     <strong style={{ color: '#10b981' }}>Thread #{msg._id.slice(-6)}</strong>
                     <small style={{ color: '#94a3b8' }}>{msg.date}</small>
                   </div>
@@ -1699,14 +2334,24 @@ function App() {
                           backgroundColor: rep.sender === 'admin' ? '#1e293b' : '#111827',
                           padding: '10px 12px',
                           borderRadius: '8px',
-                          borderLeft: rep.sender === 'admin' ? '3px solid #38bdf8' : '3px solid #10b981',
+                          borderLeft:
+                            rep.sender === 'admin'
+                              ? '3px solid #38bdf8'
+                              : '3px solid #10b981',
                           marginTop: '8px',
                         }}
                       >
-                        <strong style={{ color: rep.sender === 'admin' ? '#38bdf8' : '#10b981', fontSize: '11px' }}>
+                        <strong
+                          style={{
+                            color: rep.sender === 'admin' ? '#38bdf8' : '#10b981',
+                            fontSize: '11px',
+                          }}
+                        >
                           {rep.sender === 'admin' ? 'Admin' : 'You'}
                         </strong>
-                        <p style={{ color: '#e2e8f0', fontSize: '14px', margin: '4px 0 0 0' }}>{rep.message}</p>
+                        <p style={{ color: '#e2e8f0', fontSize: '14px', margin: '4px 0 0 0' }}>
+                          {rep.message}
+                        </p>
                       </div>
                     ))}
 
@@ -1715,7 +2360,9 @@ function App() {
                       type="text"
                       placeholder="Write a reply..."
                       value={inboxReplyInputs[msg._id] || ''}
-                      onChange={(e) => setInboxReplyInputs({ ...inboxReplyInputs, [msg._id]: e.target.value })}
+                      onChange={(e) =>
+                        setInboxReplyInputs({ ...inboxReplyInputs, [msg._id]: e.target.value })
+                      }
                       style={{ ...inputStyle, flex: 1 }}
                     />
                     <button
@@ -1723,7 +2370,7 @@ function App() {
                       onClick={() => {
                         const replyText = inboxReplyInputs[msg._id];
                         if (!replyText) return alert('Please write a message first!');
-                        fetch(`https://capstone-project-w2bm.onrender.com/api/messages/${msg._id}/reply`, {
+                        fetch(`${API_BASE}/api/messages/${msg._id}/reply`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ sender: 'customer', message: replyText }),
@@ -1761,7 +2408,15 @@ function App() {
 
     if (currentView === 'profile') {
       return (
-        <div style={{ ...panelStyle, padding: '36px', maxWidth: '480px', margin: '0 auto', textAlign: 'center' }}>
+        <div
+          style={{
+            ...panelStyle,
+            padding: '36px',
+            maxWidth: '480px',
+            margin: '0 auto',
+            textAlign: 'center',
+          }}
+        >
           <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>My Profile</h2>
           <div
             style={{
@@ -1813,10 +2468,17 @@ function App() {
                 Update
               </button>
             </div>
-            <h3 style={{ margin: '8px 0', color: '#f8fafc', fontSize: '22px' }}>{fullName}</h3>
+            <h3 style={{ margin: '8px 0', color: '#f8fafc', fontSize: '22px' }}>
+              {fullName}
+            </h3>
             <p style={{ color: '#94a3b8', margin: '6px 0', fontSize: '14px' }}>
               Role:{' '}
-              <strong style={{ color: userRole === 'admin' ? '#f59e0b' : '#10b981', textTransform: 'capitalize' }}>
+              <strong
+                style={{
+                  color: userRole === 'admin' ? '#f59e0b' : '#10b981',
+                  textTransform: 'capitalize',
+                }}
+              >
                 {userRole}
               </strong>
             </p>
@@ -1828,7 +2490,14 @@ function App() {
     if (currentView === 'inbox' && userRole === 'admin') {
       return (
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '820px', margin: '0 auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '18px',
+            }}
+          >
             <h2 style={{ color: '#38bdf8', margin: 0, fontSize: '24px' }}>Customer Inbox</h2>
             {contactMessages.length > 0 && (
               <button
@@ -1862,10 +2531,19 @@ function App() {
                   marginBottom: '16px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px', alignItems: 'center' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    marginBottom: '10px',
+                    alignItems: 'center',
+                  }}
+                >
                   <div>
                     <strong style={{ color: '#10b981' }}>{msg.name}</strong>
-                    <span style={{ color: '#94a3b8', fontSize: '13px', marginLeft: '8px' }}>({msg.email})</span>
+                    <span style={{ color: '#94a3b8', fontSize: '13px', marginLeft: '8px' }}>
+                      ({msg.email})
+                    </span>
                   </div>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                     <small style={{ color: '#94a3b8' }}>{msg.date}</small>
@@ -1895,14 +2573,24 @@ function App() {
                         backgroundColor: rep.sender === 'admin' ? '#1e293b' : '#111827',
                         padding: '10px 12px',
                         borderRadius: '8px',
-                        borderLeft: rep.sender === 'admin' ? '3px solid #38bdf8' : '3px solid #10b981',
+                        borderLeft:
+                          rep.sender === 'admin'
+                            ? '3px solid #38bdf8'
+                            : '3px solid #10b981',
                         marginTop: '8px',
                       }}
                     >
-                      <strong style={{ color: rep.sender === 'admin' ? '#38bdf8' : '#10b981', fontSize: '11px' }}>
+                      <strong
+                        style={{
+                          color: rep.sender === 'admin' ? '#38bdf8' : '#10b981',
+                          fontSize: '11px',
+                        }}
+                      >
                         {rep.sender === 'admin' ? 'Admin' : 'Customer'}
                       </strong>
-                      <p style={{ color: '#e2e8f0', fontSize: '14px', margin: '4px 0 0 0' }}>{rep.message}</p>
+                      <p style={{ color: '#e2e8f0', fontSize: '14px', margin: '4px 0 0 0' }}>
+                        {rep.message}
+                      </p>
                     </div>
                   ))}
 
@@ -1911,7 +2599,9 @@ function App() {
                     type="text"
                     placeholder="Type reply to customer..."
                     value={inboxReplyInputs[msg._id] || ''}
-                    onChange={(e) => setInboxReplyInputs({ ...inboxReplyInputs, [msg._id]: e.target.value })}
+                    onChange={(e) =>
+                      setInboxReplyInputs({ ...inboxReplyInputs, [msg._id]: e.target.value })
+                    }
                     style={{ ...inputStyle, flex: 1 }}
                   />
                   <button
@@ -1940,7 +2630,9 @@ function App() {
     if (currentView === 'add-product' && userRole === 'admin') {
       return (
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '580px', margin: '0 auto' }}>
-          <h2 style={{ color: '#10b981', marginTop: 0, fontSize: '24px' }}>Add New Product</h2>
+          <h2 style={{ color: '#10b981', marginTop: 0, fontSize: '24px' }}>
+            Add New Product
+          </h2>
           <form onSubmit={handleAddProduct}>
             <input
               type="text"
@@ -1969,7 +2661,9 @@ function App() {
             <textarea
               placeholder="Product Description"
               value={newProduct.description}
-              onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+              onChange={(e) =>
+                setNewProduct({ ...newProduct, description: e.target.value })
+              }
               rows="4"
               required
               style={{ ...inputStyle, marginBottom: '18px' }}
@@ -1997,10 +2691,19 @@ function App() {
     if (currentView === 'add-branch' && userRole === 'admin') {
       return (
         <div style={{ ...panelStyle, padding: '32px', maxWidth: '580px', margin: '0 auto' }}>
-          <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>Add New Branch</h2>
+          <h2 style={{ color: '#38bdf8', marginTop: 0, fontSize: '24px' }}>
+            Add New Branch
+          </h2>
           <form onSubmit={handleAddBranch}>
             <div style={{ marginBottom: '14px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#94a3b8', fontSize: '12px' }}>
+              <label
+                style={{
+                  display: 'block',
+                  marginBottom: '6px',
+                  color: '#94a3b8',
+                  fontSize: '12px',
+                }}
+              >
                 Branch Name
               </label>
               <input
@@ -2013,7 +2716,14 @@ function App() {
               />
             </div>
             <div style={{ marginBottom: '20px' }}>
-              <label style={{ display: 'block', marginBottom: '6px', color: '#94a3b8', fontSize: '12px' }}>
+              <label
+                style={{
+                  display: 'block',
+                  marginBottom: '6px',
+                  color: '#94a3b8',
+                  fontSize: '12px',
+                }}
+              >
                 Location / Address
               </label>
               <input
@@ -2046,6 +2756,12 @@ function App() {
     }
 
     if (selectedProduct) {
+      const detailStock = getBranchStock(selectedProduct, selectedBranch);
+      const altDetailBranches = getOtherAvailableBranches(
+        selectedProduct,
+        selectedBranch
+      );
+
       return (
         <div style={{ ...panelStyle, padding: '28px', maxWidth: '920px', margin: '0 auto' }}>
           <div style={{ marginBottom: '20px' }}>
@@ -2097,12 +2813,50 @@ function App() {
             </div>
 
             <div style={{ flex: '1.4', minWidth: '280px' }}>
-              <h2 style={{ color: '#f8fafc', fontSize: '28px', marginTop: 0, marginBottom: '8px' }}>
+              <h2
+                style={{
+                  color: '#f8fafc',
+                  fontSize: '28px',
+                  marginTop: 0,
+                  marginBottom: '8px',
+                }}
+              >
                 {selectedProduct.title}
               </h2>
-              <h3 style={{ color: '#10b981', fontSize: '22px', margin: '0 0 18px 0', fontVariantNumeric: 'tabular-nums' }}>
+              <h3
+                style={{
+                  color: '#10b981',
+                  fontSize: '22px',
+                  margin: '0 0 8px 0',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
                 ৳{selectedProduct.price} BDT
               </h3>
+              <p style={{ color: '#cbd5e1', fontSize: '13px', margin: '0 0 14px 0' }}>
+                Stock in <strong>{selectedBranch}</strong>:{' '}
+                <strong style={{ color: detailStock > 0 ? '#10b981' : '#f87171' }}>
+                  {detailStock > 0 ? `${detailStock} available` : 'Out of Stock'}
+                </strong>
+              </p>
+
+              {detailStock <= 0 && altDetailBranches.length > 0 && (
+                <div
+                  style={{
+                    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                    borderRadius: '8px',
+                    padding: '10px 12px',
+                    marginBottom: '14px',
+                    fontSize: '12px',
+                    color: '#fde68a',
+                  }}
+                >
+                  Available in other branches:{' '}
+                  {altDetailBranches.map((b) => `${b.branch} (${b.stock})`).join(' • ')}
+                </div>
+              )}
+
               <div
                 style={{
                   margin: '16px 0',
@@ -2112,8 +2866,17 @@ function App() {
                   border: '1px solid rgba(148, 163, 184, 0.16)',
                 }}
               >
-                <h4 style={{ margin: '0 0 10px 0', color: '#f8fafc', fontSize: '15px' }}>Product Details</h4>
-                <p style={{ color: '#cbd5e1', lineHeight: 1.65, fontSize: '14px', margin: 0 }}>
+                <h4 style={{ margin: '0 0 10px 0', color: '#f8fafc', fontSize: '15px' }}>
+                  Product Details
+                </h4>
+                <p
+                  style={{
+                    color: '#cbd5e1',
+                    lineHeight: 1.65,
+                    fontSize: '14px',
+                    margin: 0,
+                  }}
+                >
                   {selectedProduct.description}
                 </p>
               </div>
@@ -2129,17 +2892,58 @@ function App() {
                     border: '1px solid rgba(245, 158, 11, 0.45)',
                   }}
                 >
-                  <h4 style={{ color: '#f59e0b', marginTop: 0 }}>Admin: Edit Product</h4>
+                  <h4 style={{ color: '#f59e0b', marginTop: 0 }}>
+                    Admin: Edit Product
+                  </h4>
                   <div style={{ marginBottom: '10px' }}>
-                    <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Title</label>
-                    <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required style={inputStyle} />
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '12px',
+                        color: '#94a3b8',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      required
+                      style={inputStyle}
+                    />
                   </div>
                   <div style={{ marginBottom: '10px' }}>
-                    <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Price (BDT)</label>
-                    <input type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} required style={inputStyle} />
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '12px',
+                        color: '#94a3b8',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Price (BDT)
+                    </label>
+                    <input
+                      type="number"
+                      value={editPrice}
+                      onChange={(e) => setEditPrice(e.target.value)}
+                      required
+                      style={inputStyle}
+                    />
                   </div>
                   <div style={{ marginBottom: '14px' }}>
-                    <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Description</label>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '12px',
+                        color: '#94a3b8',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Description
+                    </label>
                     <textarea
                       value={editDescription}
                       onChange={(e) => setEditDescription(e.target.value)}
@@ -2167,36 +2971,45 @@ function App() {
               ) : (
                 <button
                   type="button"
+                  disabled={detailStock <= 0}
                   onClick={() => {
                     addToCart(selectedProduct);
-                    alert('Added to cart!');
+                    if (detailStock > 0) alert('Added to cart!');
                   }}
                   style={{
                     width: '100%',
-                    backgroundColor: '#10b981',
-                    color: '#06281e',
+                    backgroundColor: detailStock > 0 ? '#10b981' : '#334155',
+                    color: detailStock > 0 ? '#06281e' : '#94a3b8',
                     border: 'none',
                     padding: '14px',
                     borderRadius: '10px',
                     fontSize: '15px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: detailStock > 0 ? 'pointer' : 'not-allowed',
                     marginTop: '16px',
                   }}
                 >
-                  Add to Cart
+                  {detailStock > 0 ? 'Add to Cart' : 'Out of Stock in Branch'}
                 </button>
               )}
             </div>
           </div>
 
-          <div style={{ marginTop: '32px', borderTop: '1px solid rgba(148, 163, 184, 0.16)', paddingTop: '22px' }}>
+          <div
+            style={{
+              marginTop: '32px',
+              borderTop: '1px solid rgba(148, 163, 184, 0.16)',
+              paddingTop: '22px',
+            }}
+          >
             <h3 style={{ color: '#38bdf8', marginTop: 0, fontSize: '18px' }}>
               Reviews & Discussion — {selectedProduct.title}
             </h3>
 
             {productReviews.length === 0 ? (
-              <p style={{ color: '#94a3b8', fontSize: '14px' }}>No reviews yet for this product.</p>
+              <p style={{ color: '#94a3b8', fontSize: '14px' }}>
+                No reviews yet for this product.
+              </p>
             ) : (
               productReviews.map((rev) => (
                 <div
@@ -2209,11 +3022,19 @@ function App() {
                     marginBottom: '16px',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: '6px',
+                    }}
+                  >
                     <strong style={{ color: '#10b981' }}>{rev.customerName}</strong>
                     <span style={{ color: '#f59e0b', fontWeight: 600 }}>{rev.rating}/5</span>
                   </div>
-                  <p style={{ color: '#cbd5e1', margin: '4px 0 10px 0', fontSize: '14px' }}>{rev.comment}</p>
+                  <p style={{ color: '#cbd5e1', margin: '4px 0 10px 0', fontSize: '14px' }}>
+                    {rev.comment}
+                  </p>
 
                   {rev.replies &&
                     rev.replies.map((rep, idx) => (
@@ -2223,23 +3044,37 @@ function App() {
                           backgroundColor: rep.sender === 'admin' ? '#1e293b' : '#111827',
                           padding: '9px 12px',
                           borderRadius: '8px',
-                          borderLeft: rep.sender === 'admin' ? '3px solid #38bdf8' : '3px solid #10b981',
+                          borderLeft:
+                            rep.sender === 'admin'
+                              ? '3px solid #38bdf8'
+                              : '3px solid #10b981',
                           marginTop: '8px',
                         }}
                       >
-                        <strong style={{ color: rep.sender === 'admin' ? '#38bdf8' : '#10b981', fontSize: '11px' }}>
+                        <strong
+                          style={{
+                            color: rep.sender === 'admin' ? '#38bdf8' : '#10b981',
+                            fontSize: '11px',
+                          }}
+                        >
                           {rep.sender === 'admin' ? 'Admin' : 'Customer'}
                         </strong>
-                        <p style={{ color: '#e2e8f0', fontSize: '13px', margin: '3px 0 0 0' }}>{rep.message}</p>
+                        <p style={{ color: '#e2e8f0', fontSize: '13px', margin: '3px 0 0 0' }}>
+                          {rep.message}
+                        </p>
                       </div>
                     ))}
 
                   <div style={{ marginTop: '12px', display: 'flex', gap: '8px' }}>
                     <input
                       type="text"
-                      placeholder={userRole === 'admin' ? 'Type admin reply...' : 'Type your reply...'}
+                      placeholder={
+                        userRole === 'admin' ? 'Type admin reply...' : 'Type your reply...'
+                      }
                       value={replyInputs[rev._id] || ''}
-                      onChange={(e) => setReplyInputs({ ...replyInputs, [rev._id]: e.target.value })}
+                      onChange={(e) =>
+                        setReplyInputs({ ...replyInputs, [rev._id]: e.target.value })
+                      }
                       style={{ ...inputStyle, flex: 1 }}
                     />
                     <button
@@ -2273,12 +3108,25 @@ function App() {
                   border: '1px solid rgba(148, 163, 184, 0.16)',
                 }}
               >
-                <h4 style={{ color: '#f8fafc', marginTop: 0, fontSize: '15px' }}>Write a Review</h4>
+                <h4 style={{ color: '#f8fafc', marginTop: 0, fontSize: '15px' }}>
+                  Write a Review
+                </h4>
                 <div style={{ marginBottom: '12px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Rating</label>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Rating
+                  </label>
                   <select
                     value={newReview.rating}
-                    onChange={(e) => setNewReview({ ...newReview, rating: e.target.value })}
+                    onChange={(e) =>
+                      setNewReview({ ...newReview, rating: e.target.value })
+                    }
                     style={inputStyle}
                   >
                     <option value="5">5 — Excellent</option>
@@ -2289,10 +3137,21 @@ function App() {
                   </select>
                 </div>
                 <div style={{ marginBottom: '12px' }}>
-                  <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '4px' }}>Comment</label>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Comment
+                  </label>
                   <textarea
                     value={newReview.comment}
-                    onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
+                    onChange={(e) =>
+                      setNewReview({ ...newReview, comment: e.target.value })
+                    }
                     rows="3"
                     placeholder="Share your experience..."
                     required
@@ -2320,20 +3179,45 @@ function App() {
       );
     }
 
-    const branchFiltered = products.filter(
-      (p) => !p.branch || p.branch === selectedBranch || p.branch._id === selectedBranch
-    );
-    const filteredProducts = branchFiltered.filter(
-      (p) =>
-        p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
+    // Filter products by selected branch stock > 0 and search query
+    const filteredProducts = products.filter((p) => {
+      const inStockInBranch = getBranchStock(p, selectedBranch) > 0;
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        (p.description && p.description.toLowerCase().includes(q));
+      return inStockInBranch && matchesSearch;
+    });
+
+    // Items out of stock in selectedBranch, but available elsewhere
+    const outOfStockInBranch = products.filter((p) => {
+      const outHere = getBranchStock(p, selectedBranch) <= 0;
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        (p.description && p.description.toLowerCase().includes(q));
+      return (
+        outHere &&
+        matchesSearch &&
+        getOtherAvailableBranches(p, selectedBranch).length > 0
+      );
+    });
 
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2.2fr) minmax(310px, 1fr)', gap: '24px', alignItems: 'start' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 2.2fr) minmax(310px, 1fr)',
+          gap: '24px',
+          alignItems: 'start',
+        }}
+      >
         <div>
           <AIUniversalSearchBox
             products={products}
+            selectedBranch={selectedBranch}
             onAddToCart={addToCart}
             onViewDetails={(prod) => {
               setSelectedProduct(prod);
@@ -2344,16 +3228,34 @@ function App() {
             onSearchQueryChange={(q) => setSearchQuery(q)}
           />
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '14px',
+            }}
+          >
             <h3 style={{ color: '#f8fafc', margin: 0, fontSize: '18px', fontWeight: 700 }}>
-              Available Products & Inventory
+              Available Products & Inventory ({selectedBranch})
             </h3>
-            <span style={{ color: '#94a3b8', fontSize: '13px' }}>{filteredProducts.length} items</span>
+            <span style={{ color: '#94a3b8', fontSize: '13px' }}>
+              {filteredProducts.length} items
+            </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '16px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: '16px',
+            }}
+          >
             {filteredProducts.map((prod) => {
-              const isCompared = compareList.some((item) => (item._id || item.id) === (prod._id || prod.id));
+              const isCompared = compareList.some(
+                (item) => (item._id || item.id) === (prod._id || prod.id)
+              );
+              const branchStockQty = getBranchStock(prod, selectedBranch);
               return (
                 <div
                   key={prod._id || prod.id}
@@ -2367,23 +3269,53 @@ function App() {
                   <img
                     src={prod.image_url}
                     alt={prod.title}
-                    style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+                    style={{
+                      width: '100%',
+                      aspectRatio: '4 / 3',
+                      objectFit: 'cover',
+                      display: 'block',
+                    }}
                   />
-                  <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                    <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', color: '#f8fafc', fontWeight: 600 }}>
-                      {prod.title}
-                    </h4>
-                    <p
+                  <div
+                    style={{
+                      padding: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      flex: 1,
+                    }}
+                  >
+                    <h4
                       style={{
-                        color: '#10b981',
-                        fontWeight: 700,
+                        margin: '0 0 4px 0',
                         fontSize: '15px',
-                        margin: '0 0 12px 0',
-                        fontVariantNumeric: 'tabular-nums',
+                        color: '#f8fafc',
+                        fontWeight: 600,
                       }}
                     >
-                      ৳{prod.price}
-                    </p>
+                      {prod.title}
+                    </h4>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        margin: '0 0 12px 0',
+                      }}
+                    >
+                      <span
+                        style={{
+                          color: '#10b981',
+                          fontWeight: 700,
+                          fontSize: '15px',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        ৳{prod.price}
+                      </span>
+                      <span style={{ color: '#94a3b8', fontSize: '12px' }}>
+                        Stock: <strong style={{ color: '#e2e8f0' }}>{branchStockQty}</strong>
+                      </span>
+                    </div>
                     <div style={{ display: 'flex', gap: '6px', marginTop: 'auto' }}>
                       <button
                         type="button"
@@ -2442,7 +3374,7 @@ function App() {
                         }}
                         title="Compare"
                       >
-                        ⚖
+                        ⇄
                       </button>
                     </div>
                   </div>
@@ -2451,10 +3383,75 @@ function App() {
             })}
           </div>
 
+          {/* Guidance for items currently out of stock in the selected branch */}
+          {outOfStockInBranch.length > 0 && (
+            <div
+              style={{
+                ...panelStyle,
+                marginTop: '22px',
+                padding: '18px',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+              }}
+            >
+              <h4 style={{ color: '#fbbf24', margin: '0 0 10px 0', fontSize: '15px' }}>
+                Out of Stock in {selectedBranch} — Available in Other Branches
+              </h4>
+              <div style={{ display: 'grid', gap: '8px' }}>
+                {outOfStockInBranch.map((item) => {
+                  const otherBranches = getOtherAvailableBranches(item, selectedBranch);
+                  return (
+                    <div
+                      key={item._id || item.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        padding: '10px 12px',
+                        backgroundColor: '#0f172a',
+                        borderRadius: '8px',
+                        fontSize: '13px',
+                      }}
+                    >
+                      <div>
+                        <strong style={{ color: '#f8fafc' }}>{item.title}</strong>{' '}
+                        <span style={{ color: '#10b981', fontWeight: 600 }}>
+                          (৳{item.price})
+                        </span>
+                      </div>
+                      <div style={{ color: '#38bdf8', fontSize: '12px' }}>
+                        {otherBranches
+                          .map((b) => `${b.branch}: ${b.stock} left`)
+                          .join(' • ')}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {compareList.length > 0 && (
-            <div style={{ ...panelStyle, marginTop: '24px', padding: '20px', border: '1px solid rgba(56, 189, 248, 0.4)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                <h3 style={{ color: '#38bdf8', margin: 0, fontSize: '16px' }}>Product Comparison</h3>
+            <div
+              style={{
+                ...panelStyle,
+                marginTop: '24px',
+                padding: '20px',
+                border: '1px solid rgba(56, 189, 248, 0.4)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '14px',
+                }}
+              >
+                <h3 style={{ color: '#38bdf8', margin: 0, fontSize: '16px' }}>
+                  Product Comparison
+                </h3>
                 <button
                   type="button"
                   onClick={() => setCompareList([])}
@@ -2472,7 +3469,13 @@ function App() {
                   Clear All
                 </button>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${compareList.length}, 1fr)`, gap: '16px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${compareList.length}, 1fr)`,
+                  gap: '16px',
+                }}
+              >
                 {compareList.map((item) => (
                   <div
                     key={item._id || item.id}
@@ -2503,15 +3506,30 @@ function App() {
                       }}
                       title="Remove"
                     >
-                      ✕
+                      ×
                     </button>
                     <img
                       src={item.image_url}
                       alt={item.title}
-                      style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '8px', marginBottom: '10px' }}
+                      style={{
+                        width: '100%',
+                        height: '110px',
+                        objectFit: 'cover',
+                        borderRadius: '8px',
+                        marginBottom: '10px',
+                      }}
                     />
-                    <h4 style={{ margin: '4px 0', color: '#f8fafc', fontSize: '14px' }}>{item.title}</h4>
-                    <p style={{ color: '#10b981', fontWeight: 700, margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                    <h4 style={{ margin: '4px 0', color: '#f8fafc', fontSize: '14px' }}>
+                      {item.title}
+                    </h4>
+                    <p
+                      style={{
+                        color: '#10b981',
+                        fontWeight: 700,
+                        margin: 0,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
                       ৳{item.price}
                     </p>
                   </div>
@@ -2531,15 +3549,26 @@ function App() {
 
         {/* Right Column: Order Summary + Payment Method Cards + Cart */}
         <div style={{ ...panelStyle, padding: '20px', position: 'sticky', top: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '12px',
+            }}
+          >
             <h3 style={{ margin: 0, fontSize: '17px', color: '#f8fafc' }}>
               Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)})
             </h3>
-            <span style={{ fontSize: '11px', color: '#34d399', fontWeight: 600 }}>🔒 Secure Checkout</span>
+            <span style={{ fontSize: '11px', color: '#34d399', fontWeight: 600 }}>
+              Secure Checkout
+            </span>
           </div>
 
           {cart.length === 0 ? (
-            <p style={{ color: '#94a3b8', fontSize: '14px', margin: '12px 0' }}>Your bag is empty.</p>
+            <p style={{ color: '#94a3b8', fontSize: '14px', margin: '12px 0' }}>
+              Your bag is empty.
+            </p>
           ) : (
             <div>
               {cart.map((item) => (
@@ -2554,7 +3583,9 @@ function App() {
                   }}
                 >
                   <div>
-                    <h5 style={{ margin: 0, fontSize: '14px', color: '#f8fafc' }}>{item.title}</h5>
+                    <h5 style={{ margin: 0, fontSize: '14px', color: '#f8fafc' }}>
+                      {item.title}
+                    </h5>
                     <small style={{ color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
                       ৳{item.price} × {item.quantity} = ৳{item.price * item.quantity}
                     </small>
@@ -2578,8 +3609,20 @@ function App() {
                 </div>
               ))}
 
-              {aiFeatureToggles && <AIRecommendations cart={cart} products={products} onAddToCart={addToCart} />}
-              {aiFeatureToggles && <AISmartCoupon totalAmount={rawSubtotal} onApplyDiscount={(rate) => setDiscountRate(rate)} />}
+              {aiFeatureToggles && (
+                <AIRecommendations
+                  cart={cart}
+                  products={products}
+                  selectedBranch={selectedBranch}
+                  onAddToCart={addToCart}
+                />
+              )}
+              {aiFeatureToggles && (
+                <AISmartCoupon
+                  totalAmount={rawSubtotal}
+                  onApplyDiscount={(rate) => setDiscountRate(rate)}
+                />
+              )}
 
               {/* Figma Order Summary Breakdown */}
               <div
@@ -2591,17 +3634,43 @@ function App() {
                   border: '1px solid rgba(148, 163, 184, 0.16)',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#cbd5e1', marginBottom: '6px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '13px',
+                    color: '#cbd5e1',
+                    marginBottom: '6px',
+                  }}
+                >
                   <span>Subtotal</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums' }}>৳{rawSubtotal}</span>
                 </div>
                 {discountRate > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#34d399', marginBottom: '6px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '13px',
+                      color: '#34d399',
+                      marginBottom: '6px',
+                    }}
+                  >
                     <span>AI Coupon (10% Off)</span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>-৳{rawSubtotal - discountedSubtotal}</span>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      -৳{rawSubtotal - discountedSubtotal}
+                    </span>
                   </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#cbd5e1', marginBottom: '10px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '13px',
+                    color: '#cbd5e1',
+                    marginBottom: '10px',
+                  }}
+                >
                   <span>Delivery</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums' }}>৳{deliveryCharge}</span>
                 </div>
@@ -2615,7 +3684,13 @@ function App() {
                   }}
                 >
                   <strong style={{ color: '#f8fafc', fontSize: '15px' }}>Total</strong>
-                  <strong style={{ color: '#10b981', fontSize: '18px', fontVariantNumeric: 'tabular-nums' }}>
+                  <strong
+                    style={{
+                      color: '#10b981',
+                      fontSize: '18px',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
                     ৳{totalAmount}
                   </strong>
                 </div>
@@ -2655,7 +3730,14 @@ function App() {
                 border: '1px solid rgba(148, 163, 184, 0.2)',
               }}
             >
-              <h4 style={{ color: '#38bdf8', marginTop: 0, marginBottom: '4px', fontSize: '15px' }}>
+              <h4
+                style={{
+                  color: '#38bdf8',
+                  marginTop: 0,
+                  marginBottom: '4px',
+                  fontSize: '15px',
+                }}
+              >
                 Payment Method
               </h4>
               <p style={{ color: '#94a3b8', fontSize: '12px', margin: '0 0 12px 0' }}>
@@ -2672,7 +3754,9 @@ function App() {
                     border: '1px solid rgba(245, 158, 11, 0.45)',
                   }}
                 >
-                  <h5 style={{ color: '#f59e0b', margin: '0 0 6px 0', fontSize: '12px' }}>Admin: Agent Number</h5>
+                  <h5 style={{ color: '#f59e0b', margin: '0 0 6px 0', fontSize: '12px' }}>
+                    Admin: Agent Number
+                  </h5>
                   {isEditingAgent ? (
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <input
@@ -2704,7 +3788,13 @@ function App() {
                       </button>
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
                       <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
                         Active: <b>{agentNumber}</b>
                       </span>
@@ -2729,7 +3819,14 @@ function App() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  marginBottom: '14px',
+                }}
+              >
                 {paymentOptions.map((opt) => {
                   const selected = paymentMethod === opt.id;
                   return (
@@ -2743,7 +3840,9 @@ function App() {
                         padding: '10px 12px',
                         borderRadius: '9px',
                         cursor: 'pointer',
-                        backgroundColor: selected ? 'rgba(16, 185, 129, 0.12)' : '#1e293b',
+                        backgroundColor: selected
+                          ? 'rgba(16, 185, 129, 0.12)'
+                          : '#1e293b',
                         border: selected
                           ? '1px solid #10b981'
                           : '1px solid rgba(148, 163, 184, 0.16)',
@@ -2761,15 +3860,25 @@ function App() {
                           }}
                         />
                         <div>
-                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>{opt.label}</div>
-                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>{opt.subtitle}</div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
+                            {opt.label}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            {opt.subtitle}
+                          </div>
                         </div>
                       </div>
                       {opt.logo && (
                         <img
                           src={opt.logo}
                           alt={opt.label}
-                          style={{ height: '22px', objectFit: 'contain', backgroundColor: '#fff', padding: '2px 5px', borderRadius: '4px' }}
+                          style={{
+                            height: '22px',
+                            objectFit: 'contain',
+                            backgroundColor: '#fff',
+                            padding: '2px 5px',
+                            borderRadius: '4px',
+                          }}
                         />
                       )}
                     </div>
@@ -2792,9 +3901,18 @@ function App() {
                     <img
                       src={paymentLogos[paymentMethod]}
                       alt={paymentMethod}
-                      style={{ height: '32px', objectFit: 'contain', marginBottom: '8px', backgroundColor: '#fff', padding: '4px 8px', borderRadius: '6px' }}
+                      style={{
+                        height: '32px',
+                        objectFit: 'contain',
+                        marginBottom: '8px',
+                        backgroundColor: '#fff',
+                        padding: '4px 8px',
+                        borderRadius: '6px',
+                      }}
                     />
-                    <p style={{ fontSize: '12px', margin: '4px 0', color: '#cbd5e1' }}>Agent Number:</p>
+                    <p style={{ fontSize: '12px', margin: '4px 0', color: '#cbd5e1' }}>
+                      Agent Number:
+                    </p>
                     <p
                       style={{
                         fontSize: '15px',
@@ -2895,10 +4013,18 @@ function App() {
                     cursor: 'pointer',
                   }}
                 >
-                  Pay ৳{totalAmount} with {paymentOptions.find((p) => p.id === paymentMethod)?.label || paymentMethod} →
+                  Pay ৳{totalAmount} with{' '}
+                  {paymentOptions.find((p) => p.id === paymentMethod)?.label || paymentMethod} →
                 </button>
-                <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '11px', margin: '8px 0 0 0' }}>
-                  🔒 End-to-end encrypted • No hidden fees
+                <p
+                  style={{
+                    textAlign: 'center',
+                    color: '#94a3b8',
+                    fontSize: '11px',
+                    margin: '8px 0 0 0',
+                  }}
+                >
+                  End-to-end encrypted • No hidden fees
                 </p>
               </form>
             </div>
@@ -2957,7 +4083,13 @@ function App() {
             setSelectedProduct(null);
             setIsMenuOpen(false);
           }}
-          style={{ margin: 0, cursor: 'pointer', color: '#f8fafc', fontSize: '22px', fontWeight: 700 }}
+          style={{
+            margin: 0,
+            cursor: 'pointer',
+            color: '#f8fafc',
+            fontSize: '22px',
+            fontWeight: 700,
+          }}
         >
           <span style={{ color: '#38bdf8' }}>✦</span> {appName}
         </h1>
@@ -2979,11 +4111,17 @@ function App() {
             cursor: 'pointer',
           }}
         >
-          {branches.map((branch) => (
-            <option key={branch._id} value={branch._id}>
-              {branch.name} ({branch.location})
-            </option>
-          ))}
+          {branches.map((branch) => {
+            const branchVal = branch.name || branch._id;
+            const branchLabel = branch.location
+              ? `${branchVal} (${branch.location})`
+              : branchVal;
+            return (
+              <option key={branch._id || branchVal} value={branchVal}>
+                {branchLabel}
+              </option>
+            );
+          })}
         </select>
 
         {/* Right-side Profile Avatar + 3-line Menu Button */}
@@ -3040,9 +4178,16 @@ function App() {
               alignItems: 'stretch',
             }}
           >
-            <div style={{ padding: '4px 10px 8px 10px', borderBottom: '1px solid rgba(148, 163, 184, 0.14)' }}>
+            <div
+              style={{
+                padding: '4px 10px 8px 10px',
+                borderBottom: '1px solid rgba(148, 163, 184, 0.14)',
+              }}
+            >
               <div style={{ fontSize: '11px', color: '#94a3b8' }}>Welcome back,</div>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>{fullName}</div>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
+                {fullName}
+              </div>
             </div>
 
             <span
@@ -3113,7 +4258,11 @@ function App() {
               }}
               style={{
                 ...navItemStyle('notifications'),
-                backgroundColor: hasUnread ? '#ef4444' : currentView === 'notifications' ? '#2563eb' : 'transparent',
+                backgroundColor: hasUnread
+                  ? '#ef4444'
+                  : currentView === 'notifications'
+                  ? '#2563eb'
+                  : 'transparent',
                 color: '#ffffff',
               }}
             >
@@ -3167,7 +4316,13 @@ function App() {
               </>
             )}
 
-            <div style={{ borderTop: '1px solid rgba(148, 163, 184, 0.16)', marginTop: '4px', paddingTop: '6px' }}>
+            <div
+              style={{
+                borderTop: '1px solid rgba(148, 163, 184, 0.16)',
+                marginTop: '4px',
+                paddingTop: '6px',
+              }}
+            >
               <button
                 type="button"
                 onClick={handleLogout}
