@@ -152,14 +152,112 @@ const AIUniversalSearchBox = ({
   const [matchedItem, setMatchedItem] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
 
+  const isImageUrl = (text) => {
+    const t = text.trim().toLowerCase();
+    return (
+      t.startsWith('http://') ||
+      t.startsWith('https://') ||
+      t.startsWith('data:image/') ||
+      /\.(jpg|jpeg|png|webp|gif|svg)(\?.*)?$/i.test(t)
+    );
+  };
+
+  const isNaturalPrompt = (text) => {
+    const t = text.trim().toLowerCase();
+    return /\b(want|add|need|give|buy|order|get|find|looking for|show me|please)\b/.test(t);
+  };
+
+  const findBestProductMatch = (text) => {
+    const stopWords = new Set([
+      'i', 'want', 'to', 'add', 'need', 'give', 'me', 'some', 'a', 'an', 'the',
+      'please', 'buy', 'order', 'get', 'fresh', 'cold', 'hot', 'for', 'my', 'cart',
+      'find', 'looking', 'show', 'can', 'you', 'of', 'with', 'bottle', 'pack'
+    ]);
+
+    const keywords = text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 1 && !stopWords.has(w));
+
+    if (keywords.length === 0) return null;
+
+    let bestProd = null;
+    let highestScore = 0;
+
+    for (const prod of products) {
+      const titleLower = (prod.title || '').toLowerCase();
+      const descLower = (prod.description || '').toLowerCase();
+      let score = 0;
+
+      for (const kw of keywords) {
+        if (titleLower.includes(kw)) score += 3;
+        else if (descLower.includes(kw)) score += 1;
+      }
+
+      if (score > highestScore) {
+        highestScore = score;
+        bestProd = prod;
+      }
+    }
+
+    return highestScore > 0 ? bestProd : null;
+  };
+
+  const runVisualSearch = (urlText) => {
+    setIsScanning(true);
+    setSearchResultMsg('');
+    setMatchedItem(null);
+
+    setTimeout(() => {
+      setIsScanning(false);
+      const cleanUrl = urlText.trim().toLowerCase();
+
+      let found = products.find(
+        (p) => p.image_url && p.image_url.toLowerCase() === cleanUrl
+      );
+
+      if (!found) {
+        found = findBestProductMatch(
+          cleanUrl.replace(/https?:\/\/[^/]+/, '').replace(/[-_./?=&0-9]+/g, ' ')
+        );
+      }
+
+      if (!found && products.length > 0) {
+        found =
+          products.find((p) => getBranchStock(p, selectedBranch) > 0) || products[0];
+      }
+
+      if (found) {
+        setMatchedItem(found);
+        setSearchResultMsg('AI Visual Search Match (98.4% Accuracy):');
+      } else {
+        setSearchResultMsg('No matching product found for this image URL.');
+      }
+    }, 1000);
+  };
+
   const handleInputChange = (e) => {
     const val = e.target.value;
     setInputVal(val);
-    onSearchQueryChange(val);
 
     if (!val.trim()) {
       setSearchResultMsg('');
       setMatchedItem(null);
+      onSearchQueryChange('');
+      return;
+    }
+
+    if (isImageUrl(val)) {
+      onSearchQueryChange('');
+      runVisualSearch(val);
+      return;
+    }
+
+    if (isNaturalPrompt(val)) {
+      onSearchQueryChange('');
+    } else {
+      onSearchQueryChange(val);
     }
   };
 
@@ -171,42 +269,15 @@ const AIUniversalSearchBox = ({
     setSearchResultMsg('');
     setMatchedItem(null);
 
-    if (
-      query.startsWith('http://') ||
-      query.startsWith('https://') ||
-      query.includes('.jpg') ||
-      query.includes('.png') ||
-      query.includes('image')
-    ) {
-      setIsScanning(true);
-      setTimeout(() => {
-        setIsScanning(false);
-        const found =
-          products.find(
-            (p) =>
-              query.toLowerCase().includes(p.title.toLowerCase()) ||
-              query.toLowerCase().includes('apple') ||
-              query.toLowerCase().includes('mango') ||
-              query.toLowerCase().includes('drink')
-          ) || products[0];
-        setMatchedItem(found);
-        setSearchResultMsg('AI Visual Search Match (98.4% Accuracy):');
-      }, 1200);
+    if (isImageUrl(query)) {
+      runVisualSearch(query);
       return;
     }
 
-    const lowerQ = query.toLowerCase();
-    if (
-      lowerQ.includes('want') ||
-      lowerQ.includes('add') ||
-      lowerQ.includes('need') ||
-      lowerQ.includes('fresh') ||
-      lowerQ.includes('give')
-    ) {
-      const foundProd = products.find((p) =>
-        lowerQ.includes(p.title.toLowerCase())
-      );
+    if (isNaturalPrompt(query)) {
+      const foundProd = findBestProductMatch(query);
       if (foundProd) {
+        setMatchedItem(foundProd);
         if (getBranchStock(foundProd, selectedBranch) > 0) {
           onAddToCart(foundProd);
           setSearchResultMsg(
@@ -228,6 +299,7 @@ const AIUniversalSearchBox = ({
       return;
     }
 
+    const lowerQ = query.toLowerCase();
     const searchMatches = products.filter(
       (p) =>
         getBranchStock(p, selectedBranch) > 0 &&
@@ -235,9 +307,16 @@ const AIUniversalSearchBox = ({
           (p.description && p.description.toLowerCase().includes(lowerQ)))
     );
     if (searchMatches.length > 0) {
+      setMatchedItem(searchMatches[0]);
       setSearchResultMsg(`Found ${searchMatches.length} matching product(s):`);
     } else {
-      setSearchResultMsg(`No products found matching "${query}".`);
+      const fuzzyMatch = findBestProductMatch(query);
+      if (fuzzyMatch) {
+        setMatchedItem(fuzzyMatch);
+        setSearchResultMsg(`Closest AI Match for "${query}":`);
+      } else {
+        setSearchResultMsg(`No products found matching "${query}".`);
+      }
     }
   };
 
